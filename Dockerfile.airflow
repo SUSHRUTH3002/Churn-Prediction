@@ -1,0 +1,21 @@
+# Airflow image with churn-platform dependencies
+FROM apache/airflow:2.10.4-python3.12
+
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+USER airflow
+
+# Install project dependencies needed by DAGs
+RUN pip install --no-cache-dir \
+    pandas scikit-learn mlflow structlog sqlalchemy psycopg2-binary \
+    evidently pydantic pydantic-settings python-dotenv
+
+# Copy source code
+COPY --chown=airflow:root src/ /opt/airflow/src/
+COPY --chown=airflow:root dags/ /opt/airflow/dags/
+COPY --chown=airflow:root monitoring/ /opt/airflow/monitoring/
+
+ENV PYTHONPATH="/opt/airflow"

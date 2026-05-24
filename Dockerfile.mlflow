@@ -1,0 +1,20 @@
+# Custom MLflow image with PostgreSQL support
+# Using MLflow 3.x to match client version (3.12.0)
+FROM python:3.12-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install MLflow 3.12.0 and PostgreSQL adapter
+RUN pip install --no-cache-dir \
+    mlflow==3.12.0 \
+    psycopg2-binary
+
+EXPOSE 5000
+
+CMD ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000"]
+

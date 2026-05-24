@@ -1,0 +1,78 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: pip install poetry==2.1.1
+
+      - name: Install dependencies
+        run: poetry install --no-interaction
+
+      - name: Lint
+        run: |
+          poetry run flake8 src/ tests/ --max-line-length=99
+          poetry run black --check src/ tests/
+
+      - name: Test
+        run: poetry run pytest tests/ -v --tb=short --cov=src --cov-report=xml
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          file: coverage.xml
+          fail_ci_if_error: false
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Docker image
+        run: docker build -t churn-api:${{ github.sha }} .
+
+      - name: Tag and push
+        run: |
+          docker tag churn-api:${{ github.sha }} ghcr.io/${{ github.repository }}/churn-api:latest
+          docker tag churn-api:${{ github.sha }} ghcr.io/${{ github.repository }}/churn-api:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository }}/churn-api:latest
+          docker push ghcr.io/${{ github.repository }}/churn-api:${{ github.sha }}
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Deploy notification
+        run: |
+          echo "Deployment triggered for commit ${{ github.sha }}"
+          # Uncomment and configure one of these deployment methods:
+          # Option 1: Railway webhook
+          # curl -X POST ${{ secrets.RAILWAY_DEPLOY_WEBHOOK }}
+          # Option 2: SSH deploy
+          # ssh deploy@server "cd /app && docker-compose pull && docker-compose up -d"
